@@ -1,0 +1,76 @@
+---
+title: "Cancer data analysis"
+output:
+  html_document:
+    self_contained: true
+    mathjax: null
+---
+# Part 1: Data Import, dimensions, and summaries
+```{r}
+# Read data files as data and labels
+data <- read.csv("./data/data.csv", row.names = 1)
+labels <- read.csv("./data/labels.csv", row.names = 1)
+```
+ 
+```{r}
+# if statement that chekcs for any missing ids
+
+if (any(trimws(rownames(data)) == "") || 
+    any(trimws(rownames(labels)) == "")) {
+  stop("Missing sample IDs")
+}
+# if statement that checks for duplicated ids
+
+if (any(duplicated(rownames(data))) ||
+    any(duplicated(rownames(labels)))) {
+  stop("Duplicated sample IDs")
+}
+
+# setequal checks that both datasets have the same sample IDs and will return
+# true if they do. (This code error checks and stops if they are not equal)
+
+if (!setequal(rownames(data), rownames(labels))) {
+  stop("Sample IDs do not match in the datasets")
+}
+
+# Reorder labels to match the expression data
+labels <- labels[rownames(data), , drop = FALSE]
+# identical function ensures that they are the same
+identical(rownames(data), rownames(labels))
+```
+```{r}
+dim(data)
+dim(labels)
+str(data[, 1:5])
+str(labels)
+```
+```{r}
+# Number of cancer types, length function counting the elements 
+length(unique(labels$Class))
+
+# Number of missing expression values, sum function counting how many times 
+# TRUE occurs
+sum(is.na(data)) 
+
+# Number of missing cancer labels
+sum(is.na(labels$Class))
+
+# Ensure all data is numeric
+all(sapply(data, is.numeric))
+```
+```{r}
+# Count the number of samples for each cancer type
+cancer_counts <- as.data.frame(table(labels$Class))
+colnames(cancer_counts) <- c("Cancer_Type", "Sample_Count")
+cancer_counts
+# Save csv file to directory
+write.csv(cancer_counts, "results/cancer_sample_counts.csv",
+          row.names = FALSE)
+```
+The given dataset contains 801 samples and 20,531 gene-expression features
+for five different cancer types. Every expression is numeric, with no missing
+expression values or cancer labels. Both datasets contain the sample IDs so that
+each sample corresponds with the correct cancer type. BRCA had 300 samples, 
+followed by KIRC with 146, LUAD with 141, PRAD with 136, and finally COAD with
+78. 
+
