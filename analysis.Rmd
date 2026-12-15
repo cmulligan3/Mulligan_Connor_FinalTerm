@@ -74,3 +74,131 @@ each sample corresponds with the correct cancer type. BRCA had 300 samples,
 followed by KIRC with 146, LUAD with 141, PRAD with 136, and finally COAD with
 78. 
 
+
+# Part 2: Visualizations with PCA and ggplot
+
+## Scatter plot of two variable features
+
+```{r}
+library(ggplot2)
+
+gene_vars <- apply(data, 2, var) # variance of each gene across 801 samples
+top_genes <- order(gene_vars, decreasing = TRUE)[1:2] 
+# Selects the top two genes with the highest variance
+gene_vars[top_genes]
+```
+The two genes with the highest variance were gene_9176 and gene_9175, with
+variances of 44.76385 and 36.36194, respectively. These genes were selected 
+solely on the variance of their expression levels across all 801 samples. 
+
+```{r}
+# Create a dataframe with the most variable genes
+plot_data <- data.frame(
+  gene_9176 = data[, top_genes[1]],
+  gene_9175 = data[, top_genes[2]],
+  Class = labels$Class
+)
+
+head(plot_data)
+```
+```{r}
+# Create scatter plot of the two most variable genes
+scatter_plot <- ggplot(plot_data, 
+  aes(x = gene_9176, y = gene_9175, color = Class)) +
+  geom_point(alpha = 0.7) +
+  labs(title = "Expression of the Two Most Variable Genes",
+       x = "gene_9176 Expression",
+       y = "gene_9175 Expression",
+       color = "Cancer Type") +
+  theme_minimal()
+
+scatter_plot
+ggsave("figures/top_two_variable_genes.pdf",
+       plot = scatter_plot,
+       width = 7, height = 5)
+```
+The scatter plot shows that PRAD samples form a distinct cluster with relatively 
+high expression levels of both gene_9176 and gene_9175, whereas the BRCA, COAD, 
+KIRC, and LUAD samples show lower expression levels and more overlap. While
+PRAD has a distinct cluster between these two genes, not all five cancer types
+are clearly separated. 
+
+## Two-dimensional PCA Plot
+```{r}
+# Top 50 most variable genes
+top_50_genes <- order(gene_vars, decreasing = TRUE)[1:50]
+
+# Perform PCA
+pca <- prcomp(
+  data[, top_50_genes],
+  center = TRUE,
+  scale. = TRUE
+)
+```
+
+```{r}
+# Convert PCA scores into a data frame
+pca_df <- as.data.frame(pca$x)
+
+pca_df$cancerclass <- labels[rownames(pca_df), "Class"]
+
+#Calculate percentage of variance explained
+var_exp <- 100 * pca$sdev^2 / sum(pca$sdev^2)
+
+var_exp[1:2]
+```
+
+```{r}
+pca_plot <- ggplot(pca_df,
+  aes(x = PC1, y = PC2, color = cancerclass)) +
+  geom_point(alpha = 0.7) +
+  labs(
+    title = "PCA of the 50 Most Variable Genes",
+    x = "PC1 (29.49%)",
+    y = "PC2 (24.91%)",
+    color = "Cancer Type"
+  ) +
+    theme_minimal()
+
+pca_plot
+```
+```{r}
+# Save plot as pdf
+ggsave("figures/pca_cancer_types.pdf",
+       plot = pca_plot,
+       width = 7, height = 5)
+```
+PC1 explains 29.49% of the total variance, while PC2 explains 24.91%. Together,
+these two principal components explain 54.40% of the variance across the 50 
+selected and standardized genes. PRAD and KIRC form relatively distinct groups 
+on opposite sides of the plot. BRCA has a cluster near the bottom, mostly 
+distinct from COAD but overlaps with LUAD. COAD and LUAD significantly overlap. 
+The PCA plot shows greater separation among the five cancer types than the 
+previous scatter plot, with some overlap still remaining. 
+
+## Distribution of one feature
+
+```{r}
+box_plot <- ggplot(plot_data,
+                   aes(x=Class, y = gene_9176, fill = Class)) +
+  geom_boxplot() + 
+  labs(
+    title = "Expression of gene_9176 by Cancer Type",
+    x = "Cancer Type",
+    y = "gene_9176 Expression",
+    fill = "Cancer Type"
+  ) +
+  theme_minimal()
+box_plot
+```
+
+```{r}
+# Save boxplot as pdf
+ggsave("figures/variable_gene_by_cancer.pdf",
+       plot = box_plot)
+```
+PRAD samples exhibit considerably higher expression levels of gene_9176 than
+the other four cancer types, with a median expression of approximately 18. 
+In comparison, KIRC and LUAD exhibit substantial overlap, with both having a
+median expression of zero. 
+
