@@ -73,6 +73,10 @@ The dataset and assignment instructions were provided as part of the course
 final project. Course lectures and tutorials, particularly Tutorial 13, were 
 referenced throughout this analysis.
 
+Thank you to Neil and Professor Mishra for all of the teaching, encouragement, 
+patience, and opportunities to grow in my computing skills this semester. I
+really appreciate everything you have done for me and my learning. 
+
 ChatGPT (OpenAI) was used to assist with writing and debugging R code, 
 explaining some R functions, interpreting results, and preparing project 
 documentation.
