@@ -77,7 +77,7 @@ followed by KIRC with 146, LUAD with 141, PRAD with 136, and finally COAD with
 
 # Part 2: Visualizations with PCA and ggplot
 
-## Scatter plot of two variable features
+## 2.1: Scatter plot of two variable features
 
 ```{r}
 library(ggplot2)
@@ -123,7 +123,7 @@ KIRC, and LUAD samples show lower expression levels and more overlap. While
 PRAD has a distinct cluster between these two genes, not all five cancer types
 are clearly separated. 
 
-## Two-dimensional PCA Plot
+## 2.2: Two-dimensional PCA Plot
 ```{r}
 # Top 50 most variable genes
 top_50_genes <- order(gene_vars, decreasing = TRUE)[1:50]
@@ -176,7 +176,7 @@ distinct from COAD but overlaps with LUAD. COAD and LUAD significantly overlap.
 The PCA plot shows greater separation among the five cancer types than the 
 previous scatter plot, with some overlap still remaining. 
 
-## Distribution of one feature
+## 2.3: Distribution of one feature
 
 ```{r}
 box_plot <- ggplot(plot_data,
@@ -201,4 +201,403 @@ PRAD samples exhibit considerably higher expression levels of gene_9176 than
 the other four cancer types, with a median expression of approximately 18. 
 In comparison, KIRC and LUAD exhibit substantial overlap, with both having a
 median expression of zero. 
+
+# Part 3: Functions, conditionals, loops, filtering, and grouping
+
+## 3.1 Write and Test a Function
+
+```{r}
+# Write a script that categorizes gene expression levels with if/else statement.
+# Script must have a stop function if not numeric or more than one value is
+# entered. It also checks for missing, nonfinite, or negative values. 
+expression_category <- function(x) {
+  if (!is.numeric(x) || length(x) != 1) {
+    stop("Input must be a singular numeric value.")
+  }
+  if (is.na(x) && !is.nan(x)) {
+    return(NA_character_)
+  }
+  if (!is.finite(x) || x<0) {
+    stop("Input must be finite and non-negative.")
+  }
+  if (x<5) {
+    return("low")
+  } else if (x<10) {
+    return("medium")
+  } else {
+    return("high")
+  }
+}
+```
+
+```{r}
+#Testing expression_category function
+expression_category(0)
+expression_category(4.99)
+expression_category(5)
+expression_category(9.99)
+expression_category(10)
+expression_category(20)
+expression_category(NA_real_)
+
+```
+```{r}
+# Testing invalid inputs without stopping the knit, using try()
+try(expression_category(-1))
+try(expression_category(Inf))
+try(expression_category("five"))
+try(expression_category(c(1,2)))
+```
+## 3.2 Apply the function and filter samples
+```{r}
+# Create a data frame for the highest variance gene
+expression_data <- data.frame(
+  sample_id = rownames(data),
+  cancer_type = labels$Class,
+  expression = data$gene_9176
+)
+head(expression_data)
+```
+
+```{r}
+# Create an empty column to put the expression categories, using NA_character
+# since we will fill the column with character strings ("low" "medium" "high")
+expression_data$expression_category <- NA_character_
+# Classify each sample with function from Part 3.1
+for (i in 1:nrow(expression_data)) {
+  expression_data$expression_category[i] <-
+    expression_category(expression_data$expression[i]) # apply function
+}
+head(expression_data)
+```
+```{r}
+# Select samples that have "high" for expression_category
+high_expression <- expression_data[
+  expression_data$expression_category == "high",]
+
+head(high_expression)
+nrow(high_expression)
+```
+```{r}
+# Save high expression samples as a CSV file
+write.csv(high_expression,
+          "results/high_expression_samples.csv",
+          row.names = FALSE)
+```
+
+## 3.3: Group and Summarize
+```{r}
+# Count samples by cancer type and expression category
+# Table() function counts how many times a combo occurs
+category_counts <- as.data.frame(table(
+  expression_data$cancer_type,
+  expression_data$expression_category
+))
+# Assign column names 
+colnames(category_counts) <- c("Cancer_Type",
+                               "Expression_Category",
+                               "Sample_Count")
+
+category_counts
+```
+```{r}
+# Save expression category counts as a csv
+write.csv(category_counts,
+          "results/expression_category_counts.csv",
+          row.names = FALSE)
+# Count total samples in each category
+table(expression_data$expression_category)
+```
+Of the total 801 samples, 139 were labeled as high expression of gene_9176, 
+followed by 29 samples with medium expression and 633 samples with low 
+expression. The cutoffs of 5 (between low and medium) and 10 (between low and
+high) were arbitrary and used for the purpose of this coding exercise. These 
+cutoffs have not been validated as biologically meaningful and cannot be used
+to draw conclusions about cancer diagnosis. Furthermore, gene expression values
+of 1 and 9 vs.would be labeled as low and medium, as would expression values of
+4.99 and 5.01, respectively. Categorizing a continuous variable, such as 
+gene expression, can obscure the magnitude of difference between two samoples. 
+
+# Part 4: k-NN classification with raw vs. filtered data
+
+## 4.1: Shared train/test split using caret
+
+```{r}
+library(caret)
+
+set.seed(42) # allows for reproducible results
+
+# Select 30% of each cancer type for testing
+test_rows <- createDataPartition(
+  labels$Class,
+  p = 0.3,
+  list = FALSE
+)
+```
+
+```{r}
+training_data <- data[-test_rows, ] # selects the NOT 30% for training data, 
+# making the training data 70% of the rows
+testing_data <- data[test_rows, ]
+```
+Now, we must split the cancer labels using the same sample rows.
+```{r}
+training_labels <- labels$Class[-test_rows]
+testing_labels <- labels$Class[test_rows]
+
+# Report training and testing counts by cancer type
+table(training_labels)
+table(testing_labels)
+```
+Because the createDataPartition() function rounds up the number of selected
+samples, 30% of each cancer type was selected for testing so that the 
+remaining 70% would be rounded down for training data. Using this function, we
+were left with 559 training samples and 242 testing samples. The same split will
+be used for both k-NN analyses. 
+
+## 4.2: k-NN with raw and filtered features
+
+### Raw features
+
+Here, we calculate the standard deviation of the genes present in the training 
+data. Then, by selecting genes with a standard deviation above 0, we can filter
+out genes that will not help distinguish cancer types. 
+
+```{r}
+genes_sd <- apply(training_data, 2, sd)
+nonzero_sd_genes <- genes_sd > 0
+sum (nonzero_sd_genes)
+```
+Of the 20,531 genes, 20,254 had a non-zero standard deviation across the 
+training samples and were retained for raw k-NN analysis. 
+
+```{r}
+# Here, we retain the genes in training and testing data with nonzero standard
+# deviations
+raw_training <- training_data[, nonzero_sd_genes]
+raw_testing <- testing_data[, nonzero_sd_genes]
+
+dim(raw_training)
+dim(raw_testing)
+```
+```{r}
+# Now, we find sd and means from training data (and standardize both with these)
+raw_means <- apply(raw_training, 2, mean)
+raw_sds <- apply(raw_training, 2, sd)
+
+# Standardize training data, using the scale() function to give the dataset
+# a mean of approximately 0 and a standard deviation of approximately 1. 
+raw_training_scaled <- scale(raw_training,
+                             center = raw_means,
+                             scale = raw_sds)
+# Testing data is scaled using training means and standard deviations
+raw_testing_scaled <- scale(raw_testing, 
+                            center = raw_means,
+                            scale = raw_sds)
+
+```
+
+```{r}
+# Perform k-NN classification with raw features
+set.seed(42)
+raw_predictions <- class::knn(
+  train = raw_training_scaled,
+  test = raw_testing_scaled,
+  cl= training_labels,
+  k = 5
+)
+head(raw_predictions)
+```
+```{r}
+# Calculate accuracy of raw k-NN model:
+raw_accuracy <- mean(raw_predictions == testing_labels)
+raw_accuracy
+
+# Confusion table
+raw_confusion <- table(
+  Actual = testing_labels,
+  Predicted = raw_predictions
+)
+
+raw_confusion
+```
+
+Using the 20,254 genes with nonzero standard deviations, the raw k-NN model 
+achieved an accuracy of 99.58678%, correctly classifying 241 of 242 testing
+samples. The one misclassifcation was a LUAD sample predicted to be COAD. 
+
+### Filtered Features
+```{r}
+# Calculation of gene variance using training samples
+training_variances <- apply(training_data, 2, var)
+
+# 50 genes with highest variance
+top_50_training <- names(sort(training_variances, 
+                              decreasing = TRUE))[1:50]
+
+# top 50 genes for both datasets
+filtered_training <- training_data[, top_50_training]
+filtered_testing <- testing_data[, top_50_training]
+
+dim(filtered_training)
+dim(filtered_testing)
+```
+Now, we will standardize the filtered data the same way we standardized the
+raw data:
+```{r}
+filtered_means <- apply(filtered_training, 2, mean)
+filtered_sds <- apply(filtered_training, 2, sd)
+
+# Standardize training data, using the scale() function to give the dataset
+# a mean of approximately 0 and a standard deviation of approximately 1. 
+filtered_training_scaled <- scale(filtered_training,
+                             center = filtered_means,
+                             scale = filtered_sds)
+# Testing data is scaled using filtered means and standard deviations
+filtered_testing_scaled <- scale(filtered_testing, 
+                            center = filtered_means,
+                            scale = filtered_sds)
+```
+Now, we perform a k-NN classification with filtered features
+
+```{r}
+set.seed(42)
+filtered_predictions <- class::knn(
+  train = filtered_training_scaled,
+  test = filtered_testing_scaled,
+  cl = training_labels,
+  k = 5
+)
+head(filtered_predictions)
+```
+```{r}
+# Calculate accuracy
+filtered_accuracy <- mean(filtered_predictions == testing_labels)
+filtered_accuracy
+
+# Confusion table
+filtered_confusion <- table(
+  Actual = testing_labels,
+  Predicted = filtered_predictions
+)
+filtered_confusion
+```
+
+Using the 50 genes with the highest variance in the training data, the k-NN
+model had 100% accuracy, classifying all 242 samples correctly. 
+
+### Comparision of raw and filtered k-NN models
+
+```{r}
+knn_metrics <- data.frame(
+  Model = c("Raw", "Filtered"),
+  n_train = nrow(training_data),
+  n_test = nrow(testing_data),
+  n_features = c(ncol(raw_training), ncol(filtered_training)),
+  k = 5,
+  accuracy = c(raw_accuracy, filtered_accuracy)
+)
+knn_metrics
+```
+
+```{r}
+# Save as csv
+write.csv(knn_metrics,
+          "results/knn_raw_vs_filtered_metrics.csv",
+          row.names = FALSE)
+```
+
+Now, we convert raw and filtered tables into data frames to allow for the 
+creation of combined confusion tables
+
+```{r}
+raw_table <- as.data.frame(raw_confusion)
+filtered_table <- as.data.frame(filtered_confusion)
+
+raw_table$Model <- "Raw"
+filtered_table$Model <- "Filtered"
+
+# Combine data frames with rbind() function
+knn_confusion <- rbind(raw_table, filtered_table)
+
+knn_confusion <- knn_confusion[, c("Model", "Actual",
+                               "Predicted", "Freq")]
+head(knn_confusion)
+dim(knn_confusion)
+```
+```{r}
+# Save as csv file
+write.csv(knn_confusion,
+          "results/knn_raw_vs_filtered_confusion.csv",
+          row.names = FALSE)
+```
+Both k-NN models used the same training and testing data to ensure that no
+differences in accuracy came from the random selection of samples used by each
+of them. A limitation of a training/testing split is that it reduces the data 
+available for training the model. Additionally, because one random split was 
+evaluated, the accuracy of each model may differ with another selection of 
+training and testing samples. Therefore, the second model's 100% accuracy does 
+not necessarily mean it will correctly classify all future samples it is given. 
+
+## 4.3: Visualize and interpret the k-NN clusters:
+
+```{r}
+#Use existing PCA coordinates for testing samples
+plot_df <- pca_df[rownames(testing_data), c("PC1", "PC2")]
+
+# Add actual and predicted cancer types
+plot_df$Actual <- testing_labels
+plot_df$Raw <- raw_predictions
+plot_df$Filtered <- filtered_predictions
+
+head(plot_df)
+```
+```{r}
+library(patchwork)
+
+# PCA plot with actual cancer types
+actual_plot <- ggplot(plot_df,
+                      aes(x = PC1, y = PC2, color = Actual)) +
+  geom_point(size = 2, alpha = 0.8) + 
+  labs(title = "Actual Cancer Types",
+       color = "Cancer Type") +
+  theme_minimal()
+
+actual_plot
+```
+```{r}
+# PCA plot with raw model predictions
+raw_plot <- ggplot(plot_df,
+                      aes(x = PC1, y = PC2, color = Raw)) +
+  geom_point(size = 2, alpha = 0.8) + 
+  labs(title = "Raw k-NN Predictions",
+       color = "Cancer Type") +
+  theme_minimal()
+# PCA plot with filtered model predictions
+filtered_plot <- ggplot(plot_df,
+                      aes(x = PC1, y = PC2, color = Filtered)) +
+  geom_point(size = 2, alpha = 0.8) + 
+  labs(title = "Filtered k-NN Predictions",
+       color = "Cancer Type") +
+  theme_minimal()
+```
+
+```{r}
+combined_plot <- (actual_plot | raw_plot | filtered_plot) +
+  plot_layout(guides = "collect")
+
+combined_plot
+```
+
+ALl three PCA plots are nearly identical, showing the high accuracy of the 
+k-NN models. PRAD and KIRC samples have distinct clusters, while COAD and LUAD
+have some overlap, which explains why the raw model incorrectly classified a 
+LUAD sample as a COAD sample. The BRCA cluster is distinct from the PRAD and
+KIRC samples, but does overlap the LUAD sample. 
+
+```{r}
+# Save as a pdf
+ggsave("figures/knn_pca_comparison.pdf",
+       plot = combined_plot)
+```
 

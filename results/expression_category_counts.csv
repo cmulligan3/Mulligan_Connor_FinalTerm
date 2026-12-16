@@ -1,0 +1,16 @@
+"Cancer_Type","Expression_Category","Sample_Count"
+"BRCA","high",3
+"COAD","high",0
+"KIRC","high",0
+"LUAD","high",0
+"PRAD","high",136
+"BRCA","low",283
+"COAD","low",67
+"KIRC","low",143
+"LUAD","low",140
+"PRAD","low",0
+"BRCA","medium",14
+"COAD","medium",11
+"KIRC","medium",3
+"LUAD","medium",1
+"PRAD","medium",0
