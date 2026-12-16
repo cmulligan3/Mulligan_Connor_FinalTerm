@@ -5,6 +5,16 @@ output:
     self_contained: true
     mathjax: null
 ---
+```{r}
+# Create folders and figure folders if they do not already exist
+if (!dir.exists("results")){
+  dir.create("results")
+}
+if (!dir.exists("figures")){
+  dir.create("figures")
+}
+```
+
 # Part 1: Data Import, dimensions, and summaries
 ```{r}
 # Read data files as data and labels
@@ -542,8 +552,13 @@ not necessarily mean it will correctly classify all future samples it is given.
 ## 4.3: Visualize and interpret the k-NN clusters:
 
 ```{r}
-#Use existing PCA coordinates for testing samples
-plot_df <- pca_df[rownames(testing_data), c("PC1", "PC2")]
+# Perform PCA with 50 most variable genes
+training_pca <- prcomp(filtered_training,
+                       center = TRUE,
+                       scale. = TRUE)
+# Calculate PCA coordinates for testing samples
+testing_pca <- predict(training_pca, filtered_testing)
+plot_df <- as.data.frame(testing_pca[, 1:2])
 
 # Add actual and predicted cancer types
 plot_df$Actual <- testing_labels
@@ -591,13 +606,23 @@ combined_plot
 
 ALl three PCA plots are nearly identical, showing the high accuracy of the 
 k-NN models. PRAD and KIRC samples have distinct clusters, while COAD and LUAD
-have some overlap, which explains why the raw model incorrectly classified a 
-LUAD sample as a COAD sample. The BRCA cluster is distinct from the PRAD and
+have some overlap, which might explain why the raw model incorrectly classified 
+a  LUAD sample as a COAD sample. The BRCA cluster is distinct from the PRAD and
 KIRC samples, but does overlap the LUAD sample. 
+The PCA was performed using the 50 most variable genes identified in the 
+training data. The testing samples were projected onto these principal 
+components using predict() so testing samples did not affect the calculation of
+the principal components. 
 
 ```{r}
 # Save as a pdf
 ggsave("figures/knn_pca_comparison.pdf",
        plot = combined_plot)
+```
+
+# Part 5: Reproducibility and Github
+```{r}
+# Save R session information for reproducibility
+capture.output(sessionInfo(), file = "results/sessionInfo.txt")
 ```
 
